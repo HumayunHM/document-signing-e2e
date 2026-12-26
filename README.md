@@ -17,7 +17,7 @@ Open a terminal in the repo folder and run:
 docker compose up -d --wait
 ```
 
-The first start downloads the app and creates the database, so it can take 10 minutes or more on a slower connection or computer. Later starts are much quicker. When the command finishes without an error, everything is ready:
+The first start downloads the app and creates the database, so it can take up to half an hour on a computer with a mechanical hard drive. If the command stops with "unhealthy", run it again: it carries on from where it was. Later starts are much quicker. When the command finishes without an error, everything is ready:
 
 | What | Where |
 |---|---|

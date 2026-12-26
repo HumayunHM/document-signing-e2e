@@ -53,8 +53,8 @@ services:
       interval: 2s
       timeout: 5s
       retries: 30
-      # The first start on a slow computer can take minutes. It still counts as ready at the first success.
-      start_period: 600s
+      # The first start on a slow computer can take a long time. It still counts as ready at the first success.
+      start_period: 1800s
       start_interval: 2s
 
   # Catches every email the app sends. Nothing is delivered to real addresses.
@@ -96,7 +96,8 @@ services:
       interval: 5s
       timeout: 5s
       retries: 12
-      start_period: 600s
+      # Creating the tables on the first start took over 20 minutes on a laptop with a mechanical hard drive.
+      start_period: 1800s
 
 volumes:
   database:
