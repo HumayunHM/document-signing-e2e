@@ -43,6 +43,8 @@ services:
       POSTGRES_DB: documenso
       # No password: only the containers in this file can reach the database.
       POSTGRES_HOST_AUTH_METHOD: trust
+      # Seconds Postgres may take to stop and start again during its first setup. The default of 60 is too short for a slow disk.
+      PGCTLTIMEOUT: "600"
     volumes:
       - database:/var/lib/postgresql/data
     healthcheck:
