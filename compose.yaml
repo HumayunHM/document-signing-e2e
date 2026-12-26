@@ -1,0 +1,98 @@
+# Starts our own copy of Documenso: the app, its database, a local email inbox and a test signing certificate.
+# Local and throwaway use only. Every page is reachable from this computer alone, and no email leaves it.
+
+name: document-signing-e2e
+
+services:
+  # Runs once and exits. Creates random keys and a self-signed certificate on the first start,
+  # so none of them are ever stored in this repo. Later starts reuse them.
+  setup:
+    image: documenso/documenso:v2.23.1
+    user: root
+    volumes:
+      - secrets:/secrets
+    # The unprotected private key is only ever written here, in memory.
+    tmpfs:
+      - /tmp
+    command:
+      - sh
+      - -ec
+      - |
+        if [ -f /secrets/ready ]; then echo "Keys and certificate already exist."; exit 0; fi
+        passphrase=$$(openssl rand -hex 32)
+        openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+          -subj "/CN=Documenso local test certificate" -keyout /tmp/key.pem -out /tmp/cert.pem
+        openssl pkcs12 -export -legacy -inkey /tmp/key.pem -in /tmp/cert.pem \
+          -passout "pass:$$passphrase" -out /secrets/cert.p12
+        {
+          echo "export NEXTAUTH_SECRET=$$(openssl rand -hex 32)"
+          echo "export NEXT_PRIVATE_ENCRYPTION_KEY=$$(openssl rand -hex 32)"
+          echo "export NEXT_PRIVATE_ENCRYPTION_SECONDARY_KEY=$$(openssl rand -hex 32)"
+          echo "export NEXT_PRIVATE_SIGNING_PASSPHRASE=$$passphrase"
+        } > /secrets/keys.env
+        # The app runs as user 1001 and must be able to read both files.
+        chown 1001 /secrets/cert.p12 /secrets/keys.env
+        chmod 400 /secrets/cert.p12 /secrets/keys.env
+        touch /secrets/ready
+        echo "Keys and certificate created."
+
+  database:
+    image: postgres:15.20-alpine
+    environment:
+      POSTGRES_USER: documenso
+      POSTGRES_DB: documenso
+      # No password: only the containers in this file can reach the database.
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - database:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP, so the temporary server Postgres runs during its first start doesn't count as ready.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "documenso", "-d", "documenso"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  # Catches every email the app sends. Nothing is delivered to real addresses.
+  inbox:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:8025:8025"
+
+  app:
+    image: documenso/documenso:v2.23.1
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+      database:
+        condition: service_healthy
+      inbox:
+        condition: service_healthy
+    volumes:
+      - secrets:/secrets:ro
+    command: ["sh", "-c", ". /secrets/keys.env && exec sh start.sh"]
+    environment:
+      NEXT_PUBLIC_WEBAPP_URL: http://localhost:3000
+      NEXT_PRIVATE_INTERNAL_WEBAPP_URL: http://localhost:3000
+      NEXT_PRIVATE_DATABASE_URL: postgres://documenso@database:5432/documenso
+      NEXT_PRIVATE_SIGNING_LOCAL_FILE_PATH: /secrets/cert.p12
+      NEXT_PRIVATE_SMTP_TRANSPORT: smtp-auth
+      NEXT_PRIVATE_SMTP_HOST: inbox
+      NEXT_PRIVATE_SMTP_PORT: "1025"
+      NEXT_PRIVATE_SMTP_FROM_NAME: Documenso (local)
+      NEXT_PRIVATE_SMTP_FROM_ADDRESS: noreply@documenso.example
+      DOCUMENSO_DISABLE_TELEMETRY: "true"
+    ports:
+      - "127.0.0.1:3000:3000"
+    healthcheck:
+      # Documenso reports itself up even when it can't sign, so this also requires a usable certificate.
+      test:
+        - CMD-SHELL
+        - wget -qO- http://127.0.0.1:3000/api/health | grep -q '"certificate":{"status":"ok"}'
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 120s
+
+volumes:
+  database:
+  secrets:

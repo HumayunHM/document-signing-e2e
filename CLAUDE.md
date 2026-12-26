@@ -18,7 +18,9 @@ If a standard doesn't fit a case, say so and ask me. Don't quietly ignore it.
 - Documenso starts without a signing certificate, but signing documents then fails.
 
 # Commands
-(Added once they exist)
+- Start the app and wait until it's ready: `docker compose up -d --wait` (app on localhost:3000, email inbox on localhost:8025)
+- Stop it and keep the data: `docker compose down`
+- Delete all local data: `docker compose down -v`
 
 # Lessons
 (One line each, added only after I approve it)
